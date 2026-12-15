@@ -10,9 +10,10 @@ set -e
 R=$(cd "$(dirname "$0")/../.." && pwd); D=$(mkdir -p "$1" && cd "$1" && pwd); S=${SRC:-$D/src}; W=$D/W; ROOT=$D/root
 [ -n "$ICU_TGZ" ] || { echo "ICU_TGZ is not set"; exit 1; }
 mkdir -p $ROOT
-sh $S/libsystem/tools/build.sh $S/dyld $W $ROOT > $D/libsystem.log 2>&1 || { tail -30 $D/libsystem.log; exit 1; }
-sh $S/libobjc/tools/build.sh $S/dyld $W $ROOT > $D/libobjc.log 2>&1 || { tail -30 $D/libobjc.log; exit 1; }
-sh $S/libdispatch/tools/build.sh $W $ROOT > $D/libdispatch.log 2>&1 || { tail -30 $D/libdispatch.log; exit 1; }
+[ -f $ROOT/usr/lib/libSystem.B.dylib ] || sh $S/libsystem/tools/build.sh $S/dyld $W $ROOT > $D/libsystem.log 2>&1 || { tail -30 $D/libsystem.log; exit 1; }
+[ -f $ROOT/usr/lib/libobjc.A.dylib ] || sh $S/libobjc/tools/build.sh $S/dyld $W $ROOT > $D/libobjc.log 2>&1 || { tail -30 $D/libobjc.log; exit 1; }
+[ -f $ROOT/usr/lib/system/libdispatch.dylib ] || sh $S/libdispatch/tools/build.sh $W $ROOT > $D/libdispatch.log 2>&1 || { tail -30 $D/libdispatch.log; exit 1; }
+ln -sf libSystem.B.dylib $ROOT/usr/lib/libSystem.dylib	# ld's -lSystem of the stopgap builds below
 # LLVM's libunwind sources are not in the sparse checkout of the libsystem work
 (cd $W/llvm-libcxx && git sparse-checkout add libunwind/src >/dev/null 2>&1) || true
 sh $R/test/lab/build-zlib.sh $W $ROOT
