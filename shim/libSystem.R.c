@@ -133,3 +133,11 @@ __attribute__((constructor)) static void init(void)
 	SLOT(0x5d0) = (void *)reef_report_unsupported;
 	libdispatch_init();
 }
+
+/* ---- what Reef's wrapper libraries (libcups, libz, libcurl, libicucore ... ) call when the host does not have a function ---- */
+PEAR_EXPORT void reef_bridge_missing(void) { reef_report_unsupported("a function of a host library is missing (reef_host_symbol found nothing: see REEF_HOST_DIR)"); }
+PEAR_EXPORT void reef_bridge_unavailable(void) { reef_report_unsupported("a host function is not available here"); }
+/* Reef's wrappers ask for the errno of the host function they just called, in Darwin's numbering (on Linux its libSystem translated it).
+ * Our host functions are Mach-O code: errno is already Darwin's. */
+PEAR_EXPORT int reef_bridge_errno(void) { return *__error(); }
+PEAR_EXPORT int reef_bridge_apple_errno(int darwin_errno) { return darwin_errno; }
