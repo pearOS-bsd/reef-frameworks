@@ -15,9 +15,19 @@ Layer: 2 (core frameworks) with a piece of 3 (the host library for windows and i
 | `tools/reef_patch.py` | rewrites the dylib load commands of a copy of the Reef tree (libSystem.B -> libSystem.R, libobjc.A -> libobjc.R; same length, no byte of code changes) |
 | `tools/extract.sh` | checks the sha256 and unpacks the package |
 | `test/check.sh` | CI on Linux: builds the shims, checks the exported names, unpacks, patches the whole tree, checks every Mach-O file |
+| `host/reef_host.c` | the AppKit host for pearOS (`libreef-appkit-host.so.dylib`): 84 of the 317 table entries: windows, input, a software 2D context, paragraphs and text on stb_truetype, on `libwsclient` |
+| `test/lab/` | the lab root builder (`build-root.sh`), `run.sh` (chroot with `use_cache=0`, restored), `ws-run.sh` (private window server + screenshot + input), the test programs, `check-root.sh` (CI) |
 | `docs/SHIM.md` | the host table (`reef_host`) offsets and how `reef_host_symbol` maps Linux library names |
 
     sh test/check.sh                 # needs clang, ld64.lld, llvm-nm, python3, ar, tar, xz
     sh tools/extract.sh /opt/reef    # then: python3 tools/reef_patch.py tree /opt/reef /opt/reef-pearos
 
 Our code: BSD-2-Clause.  Reef's files keep their licences.  Author of the frameworks: Reion Wong (see `NOTICE`).
+
+## State (2026-12-15)
+Reef's Foundation and CoreFoundation run on our own libSystem, libobjc and libdispatch with the dyld cache refused (15 of 15 cases, run loop, timers); Reef's AppKit shows
+windows, a text field, a button, a check box, a text view, a slider, a pop-up button and more through the host in `host/`, takes clicks and typed text, and resizes.  No file of Apple's is
+in the root.  Details, causes of the three failures of the first experiment, what is still stopgap and what is next: `docs/LAB.md`, `docs/HOST.md`, `docs/SHIM.md`.
+
+![an NSWindow with controls](docs/img/appkit-demo.png)
+![an NSTextView](docs/img/appkit-more.png)
