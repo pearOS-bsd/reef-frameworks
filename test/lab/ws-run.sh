@@ -17,6 +17,8 @@ WS_SOCKET=/tmp/rfw.sock chroot $R "$@" > $O/app.log 2>&1 &
 app=$!
 sleep $WAIT
 export WS_SOCKET=$R/tmp/rfw.sock
+PATH=$TD:$PATH
+[ -z "$AFTER" ] || { sysctl kern.darwinator.dyld=1 kern.darwinator.use_cache=0 >/dev/null; eval "$AFTER"; sleep 2; }
 $TD/wswins > $O/windows.txt 2>&1
 $TD/wsshot $O/shot.ppm
 sysctl kern.darwinator.use_cache=$old kern.darwinator.dyld=$oldd >/dev/null

@@ -161,6 +161,49 @@ static hwin *by_id(ws_wid id)
 
 static void paint(hwin *h);
 
+/* the keys: the window server delivers the Mac's virtual key codes and CGEventFlags; Reef's AppKit wants an xkb keysym, the evdev code,
+ * the text, and the toolkit's modifier bits (1 shift, 2 control, 4 alt, 8 super) */
+static unsigned mods_of(uint32_t flags)
+{
+	return ((flags & 0x20000) ? 1u : 0) | ((flags & 0x40000) ? 2u : 0) | ((flags & 0x80000) ? 4u : 0) | ((flags & 0x100000) ? 8u : 0);
+}
+static const struct { int vk; unsigned char lower, upper; unsigned evdev; } ansi[] = {
+	{ 0, 'a', 'A', 30 }, { 1, 's', 'S', 31 }, { 2, 'd', 'D', 32 }, { 3, 'f', 'F', 33 }, { 4, 'h', 'H', 35 }, { 5, 'g', 'G', 34 }, { 6, 'z', 'Z', 44 },
+	{ 7, 'x', 'X', 45 }, { 8, 'c', 'C', 46 }, { 9, 'v', 'V', 47 }, { 11, 'b', 'B', 48 }, { 12, 'q', 'Q', 16 }, { 13, 'w', 'W', 17 }, { 14, 'e', 'E', 18 },
+	{ 15, 'r', 'R', 19 }, { 16, 'y', 'Y', 21 }, { 17, 't', 'T', 20 }, { 18, '1', '!', 2 }, { 19, '2', '@', 3 }, { 20, '3', '#', 4 }, { 21, '4', '$', 5 },
+	{ 22, '6', '^', 7 }, { 23, '5', '%', 6 }, { 24, '=', '+', 13 }, { 25, '9', '(', 10 }, { 26, '7', '&', 8 }, { 27, '-', '_', 12 }, { 28, '8', '*', 9 },
+	{ 29, '0', ')', 11 }, { 30, ']', '}', 27 }, { 31, 'o', 'O', 24 }, { 32, 'u', 'U', 22 }, { 33, '[', '{', 26 }, { 34, 'i', 'I', 23 }, { 35, 'p', 'P', 25 },
+	{ 37, 'l', 'L', 38 }, { 38, 'j', 'J', 36 }, { 39, '\'', '"', 40 }, { 40, 'k', 'K', 37 }, { 41, ';', ':', 39 }, { 42, '\\', '|', 43 }, { 43, ',', '<', 51 },
+	{ 44, '/', '?', 53 }, { 45, 'n', 'N', 49 }, { 46, 'm', 'M', 50 }, { 47, '.', '>', 52 }, { 49, ' ', ' ', 57 }, { 50, '`', '~', 41 }, { -1, 0, 0, 0 }
+};
+static const struct { int vk; uint32_t keysym; unsigned evdev; } special[] = {
+	{ 36, 0xff0d, 28 }, { 48, 0xff09, 15 }, { 51, 0xff08, 14 }, { 53, 0xff1b, 1 }, { 117, 0xffff, 111 }, { 115, 0xff50, 102 }, { 119, 0xff57, 107 },
+	{ 116, 0xff55, 104 }, { 121, 0xff56, 109 }, { 123, 0xff51, 105 }, { 124, 0xff53, 106 }, { 125, 0xff54, 108 }, { 126, 0xff52, 103 }, { 76, 0xff8d, 96 }, { -1, 0, 0 }
+};
+static unsigned key_translate(int vk, uint32_t flags, uint32_t *keysym, uint32_t *evdev, char *text)
+{
+	unsigned mods = mods_of(flags);
+	int i;
+	text[0] = 0;
+	for (i = 0; ansi[i].vk >= 0; i++)
+		if (ansi[i].vk == vk) {
+			unsigned char c = (mods & 1) ? ansi[i].upper : ansi[i].lower;
+			*keysym = c; *evdev = ansi[i].evdev;
+			if (!(mods & (2 | 8))) { text[0] = (char)c; text[1] = 0; }
+			return mods;
+		}
+	for (i = 0; special[i].vk >= 0; i++)
+		if (special[i].vk == vk) {
+			*keysym = special[i].keysym; *evdev = special[i].evdev;
+			if (vk == 36) { text[0] = '\r'; text[1] = 0; } else if (vk == 48) { text[0] = '\t'; text[1] = 0; }
+			return mods;
+		}
+	*keysym = 0; *evdev = 0;
+	return mods;
+}
+static int last_button, clicks = 1;
+static double click_time, click_x, click_y;
+
 static void dispatch_event(const ws_event *e)
 {
 	hwin *h = by_id(e->wid);
@@ -168,7 +211,15 @@ static void dispatch_event(const ws_event *e)
 	switch (e->type) {
 	case WS_EV_MOUSE_DOWN: case WS_EV_MOUSE_UP: case WS_EV_MOUSE_MOVE: case WS_EV_TRACK_ENTER: case WS_EV_TRACK_EXIT: {
 		int t = e->type == WS_EV_MOUSE_DOWN ? 0 : e->type == WS_EV_MOUSE_UP ? 1 : e->type == WS_EV_MOUSE_MOVE ? 2 : e->type == WS_EV_TRACK_ENTER ? 3 : 4;
-		if (cb.pointer) cb.pointer(h->ctx, e->x, e->y, t, 0, 1, 0);
+		int button = (e->buttons & 1) ? 0 : (e->buttons & 2) ? 1 : (e->buttons & 4) ? 2 : last_button;
+		unsigned mods = mods_of(e->flags);
+		if (t == 0) {
+			struct timespec ts; double now;
+			clock_gettime(CLOCK_MONOTONIC, &ts); now = ts.tv_sec * 1000.0 + ts.tv_nsec / 1e6;
+			if (now - click_time < 400 && fabs(e->x - click_x) < 5 && fabs(e->y - click_y) < 5 && button == last_button) clicks++; else clicks = 1;
+			click_time = now; click_x = e->x; click_y = e->y; last_button = button;
+		}
+		if (cb.pointer) cb.pointer(h->ctx, e->x, e->y, t, button, clicks, mods);
 		break; }
 	case WS_EV_SCROLL:
 		if (cb.scroll) cb.scroll(h->ctx, e->dx, e->dy, e->continuous, 0, 0, e->dx * 120, e->dy * 120, 0);
@@ -177,9 +228,17 @@ static void dispatch_event(const ws_event *e)
 		h->active = e->type == WS_EV_FOCUS_IN;
 		if (cb.window) { cb.window(h->ctx, 2, h->active, 0); cb.window(h->ctx, 5, h->active, 0); }
 		break;
-	case WS_EV_KEY_DOWN: case WS_EV_KEY_UP:
-		if (logging) say("[host] key %d %s flags %x\n", e->key, e->type == WS_EV_KEY_DOWN ? "down" : "up", e->flags);
-		break;
+	case WS_EV_KEY_DOWN: case WS_EV_KEY_UP: {
+		uint32_t keysym = 0, evdev = 0;
+		char text[8] = "";
+		unsigned mods = key_translate(e->key, e->flags, &keysym, &evdev, text);
+		if (logging) say("[host] key vk %d %s -> keysym %x text '%s' mods %u\n", e->key, e->type == WS_EV_KEY_DOWN ? "down" : "up", keysym, text, mods);
+		if (keysym && cb.key) {
+			int r = cb.key(h->ctx, e->type == WS_EV_KEY_DOWN, keysym, evdev, text, mods, 0);
+			if (logging) say("[host] key callback returned %d\n", r);
+			if (e->type == WS_EV_KEY_DOWN && text[0] && !(mods & (2 | 8)) && cb.text) cb.text(h->ctx, text, "", 0);
+		}
+		break; }
 	default: break;
 	}
 }
