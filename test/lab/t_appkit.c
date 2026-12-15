@@ -27,4 +27,6 @@ int main(int argc,char**argv){
   if(step<4) return 0;
   send(w,S("makeKeyAndOrderFront:"),0); dprintf(2,"ordered front\n");
   send(w,S("displayIfNeeded")); dprintf(2,"displayed\n");
+  { int (*run)(void*,double,unsigned char)=dlsym(RTLD_DEFAULT,"CFRunLoopRunInMode"); void **mode=dlsym(RTLD_DEFAULT,"kCFRunLoopDefaultMode");
+    int secs=argc>2?argv[2][0]-'0':8; dprintf(2,"running the run loop for %d s\n",secs); int r=run(*mode,(double)secs,0); dprintf(2,"run loop returned %d\n",r); }
   return 0;}
