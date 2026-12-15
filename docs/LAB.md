@@ -19,6 +19,10 @@ the sysctl is restored after, a lock keeps two runs apart).  A window: `sh test/
 starts a private headless window server inside the root, runs the program, lists the windows and takes a screenshot.  `AFTER="wsclick 220 487; wskey 4 34"`
 sends input before the screenshot.  `check-root.sh` is what CI runs.
 
+## CI
+`.github/workflows/lab.yml` builds the whole root from sources on a GitHub FreeBSD 14.5 VM (darwinator.ko built there, about 10 minutes), runs `check-root.sh` (Foundation 14 cases, run loop, epoll, an NSWindow on a private window server, the demo with three button clicks)
+and uploads screenshots and logs as the artifact `lab-results`.  Green: run 49540501222 (2026-12-15).  `hygiene` and `build and test` (shim, patch tool, unpack and check of every Mach-O file) run on every push.
+
 ## Results (2026-12-15, lab VM, use_cache=0)
 * Foundation of Reef on our libraries: 15 of 15 small cases (`t_foundation 1..15`: NSArray, NSNumber, NSDictionary, NSMutableDictionary, NSJSONSerialization,
   NSFileManager, NSDate, base64, NSRunLoop, NSURL, NSPredicate, NSNumberFormatter, NSLocale, NSRegularExpression, NSTimeZone).
