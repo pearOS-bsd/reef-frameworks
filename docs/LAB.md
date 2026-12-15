@@ -23,6 +23,9 @@ sends input before the screenshot.  `check-root.sh` is what CI runs.
 * Foundation of Reef on our libraries: 15 of 15 small cases (`t_foundation 1..15`: NSArray, NSNumber, NSDictionary, NSMutableDictionary, NSJSONSerialization,
   NSFileManager, NSDate, base64, NSRunLoop, NSURL, NSPredicate, NSNumberFormatter, NSLocale, NSRegularExpression, NSTimeZone).
 * CoreFoundation run loop: one-shot and repeating timers, `CFRunLoopStop`, a run with nothing to do (`t_runloop`); epoll, eventfd, timerfd on kqueue (`t_epoll`).
+* A small AppKit program (`t_demo`: label, text field, push button, check box; the button's target-action is a class made at run time): three clicks run the action three
+  times and the label changes, the check box toggles, typed text lands in the field (`docs/img/appkit-demo.png`; the application's own loop `[NSApp run]` is needed for
+  the button's tracking).
 * `[NSApplication sharedApplication]`, an `NSWindow` and an `NSTextField` on a private WindowServer: `docs/img/nswindow-nstextfield.png`; a click and five key presses
   typed into the field: `docs/img/nstextfield-typed.png`.
 

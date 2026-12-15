@@ -16,5 +16,9 @@ cp $ROOT/../src/WindowServer/WindowServer $O/rfwsd; cp $ROOT/../src/WindowServer
 sh $R/test/lab/ws-run.sh $ROOT $O/ui 4 $O/rfwsd $O /usr/local/bin/t_appkit 4 9 > $O/ui.log 2>&1
 cat $O/ui.log | tail -8
 grep -q "bounds" $O/ui/windows.txt || { echo "FAIL: no NSWindow on screen"; fail=1; }
+# a label, a text field, a button and a check box; three clicks on the button must run its action three times
+AFTER="wsmove 190 594; sleep 0.3; wsclick 190 594; sleep 0.4; wsclick 190 594; sleep 0.4; wsclick 190 594; sleep 0.4; wsclick 128 637; sleep 0.4; wsclick 200 548; sleep 0.4; wskey 4 34" \
+	sh $R/test/lab/ws-run.sh $ROOT $O/demo 2 $O/rfwsd $O /usr/local/bin/t_demo 9 r > $O/demo.log 2>&1
+grep -c "button action" $O/demo.log | grep -q "^3$" || { echo "FAIL: the button's action did not run 3 times"; tail -5 $O/demo.log; fail=1; }
 chmod -R a+rX $O
 [ $fail = 0 ] && echo "all ok"; exit $fail

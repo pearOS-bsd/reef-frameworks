@@ -219,6 +219,7 @@ static void dispatch_event(const ws_event *e)
 			if (now - click_time < 400 && fabs(e->x - click_x) < 5 && fabs(e->y - click_y) < 5 && button == last_button) clicks++; else clicks = 1;
 			click_time = now; click_x = e->x; click_y = e->y; last_button = button;
 		}
+		if (logging && t < 3) say("[host] pointer %s %d,%d button %d clicks %d buttons %x\n", t == 0 ? "down" : t == 1 ? "up" : "move", e->x, e->y, button, clicks, e->buttons);
 		if (cb.pointer) cb.pointer(h->ctx, e->x, e->y, t, button, clicks, mods);
 		break; }
 	case WS_EV_SCROLL:
