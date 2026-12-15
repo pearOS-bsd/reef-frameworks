@@ -41,3 +41,12 @@ sends input before the screenshot.  `check-root.sh` is what CI runs.
 * The libSystem gaps (compiler-rt 128 bit division, os_log, getsectiondata, memset_pattern16, select, DNSService*, CommonCrypto, libunwind, libm ...) are in `shim/gap.c` and the
   three `test/lab/build-*.sh` and must move to the libraries that own them.
 * `libdispatch_init()` is not called by our libSystem's initializer yet (it is by Apple's: it starts libobjc through `_os_object_init`); `libSystem.R` calls it.
+
+## Next
+1. Move the stopgaps to their owners (libm, libunwind, compiler-rt, os_log, libsystem_info, `libdispatch_init` in libSystem's initializer, the block classes).
+2. CoreFoundation on Mach ports: our `CoreFoundation` repository builds (107 of 107 files) and has 815 of the 822 names that Reef's frameworks import from CoreFoundation; the 7
+   missing are `__CFCalendarCreateDateByAddingDateComponentsToDate`, `__CFCalendarGetNextWeekend`, `__CFCalendarIsDateInWeekend`, `__CFLocaleCopyListPatterns`,
+   `_OBJC_EHTYPE_$_NSException`, `_reefTypeSize` and `__CFRunLoopWatchDescriptor`.  Reef's AppKit gives its host descriptor to the run loop with the last one and makes a
+   version 1 source around it: on Mach ports that descriptor needs a bridge to a Mach port.
+3. More host entries: menus and the status item on our real Mac protocols, the clipboard, drag and drop, `face*` for CoreText, planes and glass, scale 2.
+4. A SwiftUI hello window on the same root.
