@@ -15,12 +15,13 @@ LDFLAGS = -arch x86_64 -platform_version macos 14.0 14.0 -syslibroot $(SYSROOT) 
 
 all: $(OUT)/usr/lib/libSystem.R.dylib $(OUT)/usr/lib/libobjc.R.dylib
 
-$(OUT)/usr/lib/libSystem.R.dylib: libSystem.R.c gap.c
+$(OUT)/usr/lib/libSystem.R.dylib: libSystem.R.c gap.c linux_io.c
 	mkdir -p $(OUT)/usr/lib $(OUT)/obj
 	$(CC) $(CFLAGS) -c libSystem.R.c -o $(OUT)/obj/libSystem.R.o
 	$(CC) $(CFLAGS) -c gap.c -o $(OUT)/obj/gap.o
+	$(CC) $(CFLAGS) -c linux_io.c -o $(OUT)/obj/linux_io.o
 	$(LD64) $(LDFLAGS) -install_name /usr/lib/libSystem.R.dylib -compatibility_version 1.0.0 -current_version 1.0.0 \
-	  -reexport_library $(SYSLIB) $(foreach f,$(EXTRA),-reexport_library $(SYSROOT)/$(f)) $(OUT)/obj/libSystem.R.o $(OUT)/obj/gap.o -o $@
+	  -reexport_library $(SYSLIB) $(foreach f,$(EXTRA),-reexport_library $(SYSROOT)/$(f)) $(OUT)/obj/libSystem.R.o $(OUT)/obj/gap.o $(OUT)/obj/linux_io.o -o $@
 
 $(OUT)/usr/lib/libobjc.R.dylib: libobjc.R.c
 	mkdir -p $(OUT)/usr/lib $(OUT)/obj

@@ -14,6 +14,6 @@ for t in "$@"; do :; done
 for f in $R/test/lab/t_*.c; do
 	n=$(basename $f .c)
 	$CC --target=x86_64-apple-macosx14.0 -nostdinc -isystem $($CC --print-resource-dir)/include -isystem $W/libcxx-cfg/avail -isystem $W/libcxx-cfg -isystem $W/dyld-sdk/usr/include -DXNU_PLATFORM_MacOSX -D_FORTIFY_SOURCE=0 -fno-stack-protector -w -c $f -o /tmp/$n.o || exit 1
-	$LD -arch x86_64 -platform_version macos 14.0 14.0 -syslibroot $ROOT -e _main -o $ROOT/usr/local/bin/$n /tmp/$n.o -lSystem || exit 1
+	$LD -arch x86_64 -platform_version macos 14.0 14.0 -syslibroot $ROOT -e _main -o $ROOT/usr/local/bin/$n /tmp/$n.o -lSystem $ROOT/usr/lib/libSystem.R.dylib $ROOT/usr/lib/libobjc.R.dylib || exit 1
 done
 echo "root ready: $ROOT"

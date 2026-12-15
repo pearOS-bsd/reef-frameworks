@@ -5,7 +5,7 @@
  * exports 62 names that Apple's libSystem (and so ours) lacks.  The six frameworks that matter (CoreFoundation,
  * Foundation, CoreGraphics, CoreText, AppKit, QuartzCore) and libobjc import only these 15 of them:
  *
- *   epoll_create1 epoll_ctl epoll_wait eventfd eventfd_write ppoll timerfd_create timerfd_settime   (Linux run loop)
+ *   epoll_create1 epoll_ctl epoll_wait eventfd eventfd_write ppoll timerfd_create timerfd_settime   (Linux run loop: linux_io.c, over kqueue)
  *   reef_host reef_host_symbol reef_report_unsupported reef_allocate_low                           (host table)
  *   __reef_loader_path __reef_launch_items __reef_opened_as_application                            (host table)
  *
@@ -38,10 +38,7 @@ extern void *memcpy(void *, const void *, size_t);
 #define RTLD_DEFAULT ((void *)-2)
 #define PEAR_EXPORT __attribute__((visibility("default")))
 
-/* ---- Linux names: a run loop built on them cannot work here (rebuild CoreFoundation with Mach ports) ---- */
-#define NOSYS(n) PEAR_EXPORT long n(void) { *__error() = ENOSYS; return -1; }
-NOSYS(epoll_create1) NOSYS(epoll_ctl) NOSYS(epoll_wait) NOSYS(eventfd) NOSYS(eventfd_write)
-NOSYS(ppoll) NOSYS(timerfd_create) NOSYS(timerfd_settime)
+/* ---- Linux names of the run loop (epoll, eventfd, timerfd, ppoll): linux_io.c ---- */
 
 /* ---- the host table ---- */
 struct reef_host_table { char bytes[0x800]; };
