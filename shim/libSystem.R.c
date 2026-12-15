@@ -72,6 +72,8 @@ PEAR_EXPORT void *reef_allocate_low(size_t size)
 	return 0;
 }
 
+PEAR_EXPORT void *__reef_low_alloc(size_t size) { return reef_allocate_low(size); }   /* libswiftCore's name for the same */
+
 /* library: "@root/host/libreef-appkit-host.so", "libz.so.1", "libicuuc.so.76:libicui18n.so.76" (alternatives).
  * Each name maps to $REEF_HOST_DIR/<basename>.dylib (default /usr/lib/reef-host): the Mach-O build of the library
  * that Reef's Linux host provides (our host for the AppKit table, thirdparty builds for zlib, ICU, ...).
@@ -122,6 +124,9 @@ PEAR_EXPORT const char *__reef_loader_path(void) { return (const char *)SLOT(0x5
 PEAR_EXPORT const void *__reef_launch_items(void) { static const char *none[1]; return SLOT(0x588) ? SLOT(0x588) : (void *)none; }
 PEAR_EXPORT int __reef_opened_as_application(void) { return SLOT(0x588) != 0; }
 
+/* Apple's libSystem initializer starts libdispatch (which starts libobjc: _os_object_init calls _objc_init); ours does not yet (libsystem/src/libsystem/init.c). */
+extern void libdispatch_init(void);
+
 __attribute__((constructor)) static void init(void)
 {
 	const char *root = getenv("REEF_ROOT");
@@ -129,4 +134,5 @@ __attribute__((constructor)) static void init(void)
 	SLOT(0x268) = (void *)reef_allocate_low;
 	SLOT(0x580) = (void *)(root ? root : "/");
 	SLOT(0x5d0) = (void *)reef_report_unsupported;
+	libdispatch_init();
 }
