@@ -353,7 +353,14 @@ static int host_window_save_png(hwin *h, const char *path)
 	(void)h; (void)path;		/* wsshot of the window server does the screenshots here */
 	return 0;
 }
-static void host_window_set_cursor(hwin *h, int cursor) { (void)h; ws_cursor_set_shape(conn, cursor); }
+/* Reef's cursor numbers (1 pointer, 2 text, 3 move, 4 grab, 5 grabbing, 6 not allowed, 7 and 8 resize, 10 crosshair ...) to the window server's standard shapes
+ * (0 arrow, 1 I-beam, 2 pointing hand, 3 crosshair, 4 left-right, 5 up-down, 8 open hand, 9 closed hand, 10 move) */
+static void host_window_set_cursor(hwin *h, int cursor)
+{
+	static const signed char shape[] = { 0, 2, 1, 10, 8, 9, 0, 4, 5, 0, 3 };
+	(void)h;
+	ws_cursor_set_shape(conn, cursor >= 0 && cursor < (int)sizeof shape ? shape[cursor] : 0);
+}
 
 /* ------------------------------------------------------------------ the 2D context: a software rasteriser on premultiplied BGRA (RGBA when asked) */
 typedef struct {
