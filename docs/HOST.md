@@ -6,7 +6,7 @@ Reef's AppKit, CoreGraphics, CoreText and QuartzCore reach display, input, 2D dr
 library of ours in `/usr/lib/reef-host`: `reef_host_symbol("@root/host/libreef-appkit-host.so", "reef_appkit_host_interface")` of
 `libSystem.R` finds it (see SHIM.md).
 
-## What is implemented (97 entries)
+## What is implemented (77 entries)
 | group | entries | how |
 |---|---|---|
 | start, loop, screen | `hostInitialize`, `hostLoopDescriptor`, `hostLoopDispatch`, `hostIsHeadless`, `hostMainScreenSize`, `hostMainScale`, `systemFontFamily`, `hostIsDark`, colours, `hostScreenCount`, `hostScreenGeometry` | a connection to our WindowServer through `libwsclient`; the loop descriptor is a kqueue that holds the window server's event channel and a wake-up pipe, so the run loop of CoreFoundation (epoll over kqueue) wakes for both |
