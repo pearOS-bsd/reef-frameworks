@@ -885,6 +885,20 @@ static void text_font_metrics(const char *family, double size, int bold, int ita
 	if (f) { stbtt_GetFontVMetrics(&f->info, &asc, &desc, &gap); k = stbtt_ScaleForMappingEmToPixels(&f->info, size); }
 	*a = asc * k; *d = -desc * k; *l = gap * k;
 }
+static void draw_glyph(reef_ui_gc *g, font_t *f, double k, int cp, double gx, double baseline, const double *color)
+{
+	int w, h, xo, yo, ix, iy;
+	double fx = gx - floor(gx);
+	unsigned char *bm = stbtt_GetCodepointBitmapSubpixel(&f->info, (float)k, (float)k, (float)fx, 0, cp, &w, &h, &xo, &yo);
+	if (!bm) return;
+	for (iy = 0; iy < h; iy++)
+		for (ix = 0; ix < w; ix++) {
+			int dx = (int)floor(gx) + xo + ix, dy = (int)floor(baseline) + yo + iy;
+			if (dx < g->s.clip[0] || dx >= g->s.clip[2] || dy < g->s.clip[1] || dy >= g->s.clip[3] || dx < 0 || dy < 0 || dx >= g->w || dy >= g->h) continue;
+			if (bm[iy * w + ix]) put_px(g, dx, dy, color[0], color[1], color[2], color[3] * g->s.alpha * bm[iy * w + ix] / 255.0);
+		}
+	stbtt_FreeBitmap(bm, 0);
+}
 static void gc_draw_text(reef_ui_gc *g, reef_ui_text *t, double x, double y)
 {
 	const char *p; double pen = 0, k, ox, oy, s = mat_scale(g->s.m);
@@ -894,24 +908,169 @@ static void gc_draw_text(reef_ui_gc *g, reef_ui_text *t, double x, double y)
 	mat_apply(g->s.m, x, y, &ox, &oy);
 	oy += t->ascent * s;
 	for (p = t->s; *p; p += adv) {
-		int aw, lsb, cp = utf8(p, &adv), w, h, xo, yo, ix, iy;
+		int aw, lsb, cp = utf8(p, &adv);
 		stbtt_GetCodepointHMetrics(&t->f->info, cp, &aw, &lsb);
 		if (prev) pen += stbtt_GetCodepointKernAdvance(&t->f->info, prev, cp) * k;
-		if (cp > 32) {
-			double gx = ox + pen, fx = gx - floor(gx);
-			unsigned char *bm = stbtt_GetCodepointBitmapSubpixel(&t->f->info, (float)k, (float)k, (float)fx, 0, cp, &w, &h, &xo, &yo);
-			if (bm) {
-				for (iy = 0; iy < h; iy++)
-					for (ix = 0; ix < w; ix++) {
-						int dx = (int)floor(gx) + xo + ix, dy = (int)floor(oy) + yo + iy;
-						if (dx < g->s.clip[0] || dx >= g->s.clip[2] || dy < g->s.clip[1] || dy >= g->s.clip[3] || dx < 0 || dy < 0 || dx >= g->w || dy >= g->h) continue;
-						if (bm[iy * w + ix]) put_px(g, dx, dy, t->c[0], t->c[1], t->c[2], t->c[3] * g->s.alpha * bm[iy * w + ix] / 255.0);
-					}
-				stbtt_FreeBitmap(bm, 0);
-			}
-		}
+		if (cp > 32) draw_glyph(g, t->f, k, cp, ox + pen, oy, t->c);
 		pen += aw * k;
 		prev = cp;
+	}
+}
+
+/* ------------------------------------------------------------------ paragraphs: runs of fonts and colours, wrapping at words or characters, alignment, indents, tabs */
+typedef struct { size_t start, length; font_t *f; double px, c[4]; int underline; } prun;
+typedef struct { size_t start, end; double x, y, height, baseline, width; } pline;
+typedef struct { size_t start, length; const char *family; double size; int bold, italic; double red, green, blue, alpha; int underline, kerned; const char *features; } text_run_in;
+typedef struct { double width, firstLineIndent, indent, tailIndent; const double *tabs; unsigned tabCount; int alignment; double tabInterval; int wraps; double lineSpacing, minimumLineHeight, maximumLineHeight, lineHeightMultiple, scale; } para_style_in;
+typedef struct reef_ui_paragraph { char *text; size_t len; prun *runs; int nruns; para_style_in st; pline *lines; int nlines; } reef_ui_paragraph;
+
+static prun *run_at(reef_ui_paragraph *p, size_t off) { int i; for (i = 0; i < p->nruns; i++) if (off >= p->runs[i].start && off < p->runs[i].start + p->runs[i].length) return &p->runs[i]; return &p->runs[p->nruns ? p->nruns - 1 : 0]; }
+static double char_adv(reef_ui_paragraph *p, size_t off, int cp, int prev, double pen_before)
+{
+	prun *r = run_at(p, off);
+	int aw, lsb;
+	double k, a;
+	if (cp == '\t') {
+		double ti = p->st.tabInterval > 0 ? p->st.tabInterval : 36;
+		return (floor(pen_before / ti) + 1) * ti - pen_before;
+	}
+	if (!r->f) return r->px * 0.55;
+	k = stbtt_ScaleForMappingEmToPixels(&r->f->info, r->px);
+	stbtt_GetCodepointHMetrics(&r->f->info, cp, &aw, &lsb);
+	a = aw * k;
+	if (prev) a += stbtt_GetCodepointKernAdvance(&r->f->info, prev, cp) * k;
+	return a;
+}
+static reef_ui_paragraph *paragraph_create(const char *text, const text_run_in *runs, unsigned count, const para_style_in *style)
+{
+	reef_ui_paragraph *p = calloc(1, sizeof *p);
+	size_t off = 0;
+	unsigned i;
+	int cap = 8, adv, cp;
+	double width_limit;
+	p->text = strdup(text ? text : ""); p->len = strlen(p->text);
+	if (style) p->st = *style;
+	p->nruns = count ? (int)count : 1;
+	p->runs = calloc((size_t)p->nruns, sizeof(prun));
+	for (i = 0; i < (unsigned)p->nruns; i++) {
+		prun *r = &p->runs[i];
+		if (count) {
+			r->start = runs[i].start; r->length = runs[i].length; r->px = runs[i].size > 0 ? runs[i].size : 13;
+			r->f = font_for(runs[i].family, runs[i].bold);
+			r->c[0] = runs[i].red; r->c[1] = runs[i].green; r->c[2] = runs[i].blue; r->c[3] = runs[i].alpha; r->underline = runs[i].underline;
+		} else { r->start = 0; r->length = p->len + 1; r->px = 13; r->f = font_for(0, 0); r->c[3] = 1; }
+	}
+	width_limit = p->st.width > 0 ? p->st.width : 1e30;
+	p->lines = malloc((size_t)cap * sizeof(pline));
+	double y = 0;
+	int first = 1;
+	while (1) {
+		pline L = { off, off, 0, y, 0, 0, 0 };
+		double pen = first ? p->st.firstLineIndent : p->st.indent, asc = 0, desc = 0, gap = 0;
+		size_t last_space_end = 0; double pen_at_space = 0;
+		int prev = 0;
+		size_t o = off;
+		int ended = 0;
+		double start_pen = pen;
+		while (o < p->len) {
+			double a;
+			cp = utf8(p->text + o, &adv);
+			prun *r = run_at(p, o);
+			if (cp == '\n') { L.end = o; o += (size_t)adv; ended = 1; break; }
+			a = char_adv(p, o, cp, prev, pen);
+			if (pen + a > width_limit - (p->st.tailIndent > 0 ? 0 : 0) && o > off && cp != ' ') {
+				if (p->st.wraps != 2 && last_space_end > off) { L.end = last_space_end; pen = pen_at_space; o = last_space_end; }
+				else L.end = o;
+				ended = 1; break;
+			}
+			if (r->f) {
+				int ia, id, ig; double k = stbtt_ScaleForMappingEmToPixels(&r->f->info, r->px);
+				stbtt_GetFontVMetrics(&r->f->info, &ia, &id, &ig);
+				if (ia * k > asc) asc = ia * k;
+				if (-id * k > desc) desc = -id * k;
+				if (ig * k > gap) gap = ig * k;
+			} else { if (r->px * 0.9 > asc) asc = r->px * 0.9; if (r->px * 0.25 > desc) desc = r->px * 0.25; }
+			pen += a; prev = cp; o += (size_t)adv;
+			if (cp == ' ') { last_space_end = o; pen_at_space = pen; }
+			L.end = o;
+		}
+		if (!ended) L.end = o;
+		if (asc == 0 && desc == 0) { prun *r = run_at(p, off); asc = r->px * 0.9; desc = r->px * 0.25; }
+		L.width = pen - start_pen;
+		double hgt = asc + desc + p->st.lineSpacing;
+		if (p->st.lineHeightMultiple > 0) hgt *= p->st.lineHeightMultiple;
+		if (p->st.minimumLineHeight > 0 && hgt < p->st.minimumLineHeight) hgt = p->st.minimumLineHeight;
+		if (p->st.maximumLineHeight > 0 && hgt > p->st.maximumLineHeight) hgt = p->st.maximumLineHeight;
+		L.height = hgt; L.baseline = asc + (hgt - (asc + desc + p->st.lineSpacing)) ;
+		L.x = first ? p->st.firstLineIndent : p->st.indent;
+		if (p->st.width > 0 && p->st.alignment) {
+			double room = p->st.width - L.x - L.width;
+			if (room > 0) L.x += p->st.alignment == 2 ? room / 2 : room;
+		}
+		if (p->nlines == cap) { cap *= 2; p->lines = realloc(p->lines, (size_t)cap * sizeof(pline)); }
+		p->lines[p->nlines++] = L;
+		y += hgt; first = 0;
+		if (o >= p->len) {
+			if (ended && p->len && p->text[p->len - 1] == '\n') {		/* a text that ends with a newline has an empty last line */
+				pline E = { o, o, 0, y, hgt, L.baseline, 0 };
+				if (p->nlines == cap) { cap *= 2; p->lines = realloc(p->lines, (size_t)cap * sizeof(pline)); }
+				p->lines[p->nlines++] = E;
+			}
+			break;
+		}
+		off = o;
+	}
+	return p;
+}
+static void paragraph_destroy(reef_ui_paragraph *p) { if (p) { free(p->text); free(p->runs); free(p->lines); free(p); } }
+static unsigned paragraph_line_count(reef_ui_paragraph *p) { return (unsigned)p->nlines; }
+static void paragraph_line(reef_ui_paragraph *p, unsigned i, pline *out)
+{
+	if (i >= (unsigned)p->nlines) { memset(out, 0, sizeof *out); return; }
+	/* the structure of the program: start, length, x, y, height, baseline, width */
+	struct { size_t start, length; double x, y, height, baseline, width; } *o = (void *)out;
+	o->start = p->lines[i].start; o->length = p->lines[i].end - p->lines[i].start; o->x = p->lines[i].x; o->y = p->lines[i].y;
+	o->height = p->lines[i].height; o->baseline = p->lines[i].baseline; o->width = p->lines[i].width;
+}
+static double paragraph_offset_to_x(reef_ui_paragraph *p, unsigned i, size_t offset)
+{
+	pline *L; size_t o; double pen; int prev = 0, adv;
+	if (i >= (unsigned)p->nlines) return 0;
+	L = &p->lines[i]; pen = 0;
+	for (o = L->start; o < L->end && o < offset; o += (size_t)adv) {
+		int cp = utf8(p->text + o, &adv);
+		pen += char_adv(p, o, cp, prev, pen + (i == 0 ? p->st.firstLineIndent : p->st.indent)); prev = cp;
+	}
+	return L->x + pen;
+}
+static size_t paragraph_x_to_offset(reef_ui_paragraph *p, unsigned i, double x)
+{
+	pline *L; size_t o; double pen; int prev = 0, adv;
+	if (i >= (unsigned)p->nlines) return 0;
+	L = &p->lines[i]; pen = L->x;
+	for (o = L->start; o < L->end; o += (size_t)adv) {
+		int cp = utf8(p->text + o, &adv);
+		double a = char_adv(p, o, cp, prev, pen - L->x + (i == 0 ? p->st.firstLineIndent : p->st.indent));
+		if (x < pen + a / 2) return o;
+		pen += a; prev = cp;
+	}
+	return L->end;
+}
+static void gc_draw_paragraph(reef_ui_gc *g, reef_ui_paragraph *p, double x, double y)
+{
+	double s = mat_scale(g->s.m), ox, oy;
+	int li;
+	mat_apply(g->s.m, x, y, &ox, &oy);
+	for (li = 0; li < p->nlines; li++) {
+		pline *L = &p->lines[li]; size_t o; double pen = 0; int prev = 0, adv;
+		for (o = L->start; o < L->end; o += (size_t)adv) {
+			int cp = utf8(p->text + o, &adv);
+			prun *r = run_at(p, o);
+			double a = char_adv(p, o, cp, prev, pen + (li == 0 ? p->st.firstLineIndent : p->st.indent));
+			if (r->f && cp > 32 && cp != '\t') draw_glyph(g, r->f, stbtt_ScaleForMappingEmToPixels(&r->f->info, r->px * s), cp, ox + (L->x + pen) * s, oy + (L->y + L->baseline) * s, r->c);
+			if (r->underline) { double u[4] = { r->c[0], r->c[1], r->c[2], r->c[3] }; path_el el[5]; double sv[6]; memcpy(sv, g->s.m, sizeof sv); rect_path(x + L->x + pen, y + L->y + L->baseline + 1.5, a, 1, el); fill_path(g, el, 5, 0, u); }
+			pen += a; prev = cp;
+		}
 	}
 }
 
@@ -946,6 +1105,8 @@ static const void *reef_table(void)
 	put("gcBeginGroup", gc_nop); put("gcEndGroup", gc_nop); put("gcDrawText", gc_draw_text); put("gcCreateForPixels", gc_create_for_pixels); put("gcDestroy", gc_destroy);
 	put("textCreate", text_create); put("textDestroy", text_destroy); put("textMetrics", text_metrics); put("textOffsetToX", text_offset_to_x);
 	put("textXToOffset", text_x_to_offset); put("textFontMetrics", text_font_metrics);
+	put("paragraphCreate", paragraph_create); put("paragraphDestroy", paragraph_destroy); put("paragraphLineCount", paragraph_line_count); put("paragraphLine", paragraph_line);
+	put("paragraphOffsetToX", paragraph_offset_to_x); put("paragraphXToOffset", paragraph_x_to_offset); put("gcDrawParagraph", gc_draw_paragraph);
 	(void)host_window_nop;
 	return table;
 }

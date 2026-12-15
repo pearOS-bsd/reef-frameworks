@@ -6,6 +6,7 @@ on:
   workflow_dispatch:
   push:
     paths: ['host/**', 'shim/**', 'tools/**', 'test/lab/**', '.github/workflows/lab.yml']
+concurrency: { group: lab, cancel-in-progress: true }
 jobs:
   freebsd:
     runs-on: ubuntu-latest
