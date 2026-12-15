@@ -23,3 +23,7 @@ pearOS accepted this on 2026-12-15 (docs/development/REEF-FRAMEWORKS.md of pearO
 Not examined, not shipped here: cutefish-webkit and libreef-webkit-host.so (WebKit is LGPL-2 / BSD mixed).
 The ELF host libraries inside the package (libreef-*.so) are Linux files; they are not used on pearOS.
 The rules for the whole project: https://github.com/pearOS-bsd/docs/blob/main/development/LICENSES.md
+
+upstream/stb/stb_truetype.h: Sean Barrett and contributors, MIT or public domain (see the end of the file); used by host/reef_host.c.
+host/reef_host.c follows the contract (the table, the callbacks, the path elements, the event numbers) of reef-src/src/appkit-host, a reconstruction of Reion Wong's
+libreef-appkit-host.so (BSD-3-Clause, Copyright 2026 Reion Wong); the code here is written for pearOS, for another platform.

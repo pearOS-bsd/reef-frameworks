@@ -14,3 +14,11 @@
 | `upstream/reef/doc/` | the package's `/usr/share/doc/cutefish-reef` unchanged (copyright, changelog, licence texts, APSL source) |
 
 Our code (`shim/`, `tools/`, `test/`) is BSD-2-Clause and written for this repository.
+
+## Other third-party code
+| what | where | origin | licence |
+|---|---|---|---|
+| `stb_truetype.h` v1.28 | `upstream/stb/` | github.com/nothings/stb, file as of commit 9f755b604db3492df2cbeb39bf84b81e3e3932e3 (2026-11-12), unchanged | MIT or public domain (the file offers both) |
+
+Built from source by the lab scripts and never committed: zlib 1.3.1 (sha256 `9a93b2b7...`, zlib licence), openlibm 0.8.7 (sha256 `e328a1d5...`; FreeBSD msun, OpenBSD libm, fdlibm: BSD, ISC, public domain; MIT for the Julia parts; its tests are LGPL and are not used), LLVM's libunwind (Apache-2.0 with LLVM exceptions, from the llvm tree of the libsystem work).
+Fonts used by the lab root (not committed): Inter (SIL OFL 1.1) and DejaVu Sans Mono (Bitstream Vera licence, free).  No font of Apple's.
