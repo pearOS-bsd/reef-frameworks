@@ -105,6 +105,8 @@ typedef struct reef_ui_text reef_ui_text;
 typedef struct hwin {
 	void *ctx;
 	ws_win w;
+	ws_surface *px;			/* what is drawn into: the window's own backing store, or after a resize a shared buffer bound to the window */
+	ws_cbuf cbuf; int has_cbuf; uint32_t sid;
 	int pw, ph;			/* pixels = points: scale 1 */
 	int shown, dirty, active, flags;
 	double minw, minh, maxw, maxh;
@@ -266,7 +268,8 @@ static void *host_window_create(void *context, double width, double height, int 
 	if (h->pw < 1) h->pw = 1;
 	if (h->ph < 1) h->ph = 1;
 	if (ws_win_create(conn, (ws_rect){ (flags & 1) ? (int)x : (screen_w - h->pw) / 2, (flags & 1) ? (int)y : (screen_h - h->ph) / 3, h->pw, h->ph }, 0, &h->w)) { free(h); return 0; }
-	memset(h->w.px->px, 0, h->w.px->stride * (size_t)h->w.px->h);
+	h->px = h->w.px;
+	memset(h->px->px, 0, h->px->stride * (size_t)h->px->h);
 	h->next = windows; windows = h;
 	if (logging) say("[host] window %u %dx%d flags %d\n", h->w.id, h->pw, h->ph, flags);
 	return h;
@@ -298,10 +301,30 @@ static void host_window_activate(hwin *h) { ws_win_set_key(conn, &h->w); h->acti
 static void host_window_set_title(hwin *h, const char *t) { snprintf(h->title, sizeof h->title, "%s", t ? t : ""); }
 static void host_window_resize(hwin *h, double w, double hh)
 {
-	/* the window server keeps the backing store of the size of its creation: a new size needs a new window (not done yet) */
-	if (logging) say("[host] resize window %u to %gx%g ignored (kept %dx%d)\n", h->w.id, w, hh, h->pw, h->ph);
+	/* the window server keeps the backing store of the size of its creation: a new size is a new shared buffer (the IOSurface exchange of the window server)
+	 * bound to the window's surface, then the frame changes */
+	int nw = (int)(w + 0.5), nh = (int)(hh + 0.5);
+	ws_cbuf nb;
+	ws_rect r = { 0, 0, 0, 0 };
+	if (nw < 1) nw = 1;
+	if (nh < 1) nh = 1;
+	if (nw == h->pw && nh == h->ph) return;
+	if (ws_cbuf_create(conn, nw, nh, &nb)) { if (logging) say("[host] resize: no shared buffer %dx%d\n", nw, nh); return; }
+	if (!h->has_cbuf && ws_surface_add(conn, &h->w, &h->sid)) { ws_cbuf_release(conn, &nb); return; }
+	if (ws_surface_bind_buffer(conn, &h->w, h->sid, &nb)) { if (logging) say("[host] resize: cannot bind\n"); ws_cbuf_release(conn, &nb); return; }
+	ws_win_get_bounds(conn, &h->w, &r);
+	r.w = nw; r.h = nh;
+	ws_win_set_frame(conn, &h->w, r);
+	if (h->has_cbuf) ws_cbuf_release(conn, &h->cbuf);
+	h->cbuf = nb; h->has_cbuf = 1; h->px = nb.buf.cpu;
+	memset(h->px->px, 0, h->px->stride * (size_t)h->px->h);
+	h->pw = nw; h->ph = nh;
+	if (cb.window) cb.window(h->ctx, 0, nw, nh);
+	h->dirty = 1; poke();
+	if (logging) say("[host] window %u resized to %dx%d\n", h->w.id, nw, nh);
 }
 static void host_window_nop(void) {}
+static void host_window_ignore_size(hwin *h, double w, double hh) { (void)h; (void)w; (void)hh; }
 static void host_main_screen_size(double *w, double *h) { connect_ws(); *w = screen_w; *h = screen_h; }
 static double host_main_scale(void) { return 1.0; }
 static const char *system_font_family(void) { return "Inter"; }
@@ -749,14 +772,14 @@ static void paint(hwin *h)
 {
 	reef_ui_gc g;
 	memset(&g, 0, sizeof g);
-	g.px = h->w.px->px; g.w = h->w.px->w; g.h = h->w.px->h; g.stride = h->w.px->stride;
+	g.px = h->px->px; g.w = h->px->w; g.h = h->px->h; g.stride = h->px->stride;
 	h->dirty = 0;
 	if (cb.frame) cb.frame(h->ctx);
 	gc_reset(&g);
 	if (!(h->flags & 2)) { double c[4] = { 1, 1, 1, 1 }; path_el el[5]; rect_path(0, 0, g.w, g.h, el); fill_path(&g, el, 5, 0, c); }
 	else memset(g.px, 0, g.stride * (size_t)g.h);
 	if (cb.draw) cb.draw(h->ctx, &g, 0, 0, g.w, g.h);
-	ws_win_flush(conn, &h->w);
+	if (h->has_cbuf) ws_surface_flush(conn, &h->w, h->sid, 0); else ws_win_flush(conn, &h->w);
 	if (logging) say("[host] painted window %u\n", h->w.id);
 }
 
@@ -905,7 +928,7 @@ static const void *reef_table(void)
 	put("hostIsHeadless", host_is_headless); put("hostMainScreenSize", host_main_screen_size); put("hostMainScale", host_main_scale);
 	put("systemFontFamily", system_font_family); put("hostIsDark", host_is_dark); put("hostHighlightColor", host_highlight_color); put("hostTextColor", host_text_color);
 	put("hostWindowCreate", host_window_create); put("hostWindowDestroy", host_window_destroy); put("hostWindowSetTitle", host_window_set_title);
-	put("hostWindowResize", host_window_resize); put("hostWindowShow", host_window_show); put("hostWindowRequestPaint", host_window_request_paint);
+	put("hostWindowResize", host_window_resize); put("hostWindowSetMinimumSize", host_window_ignore_size); put("hostWindowSetMaximumSize", host_window_ignore_size); put("hostWindowShow", host_window_show); put("hostWindowRequestPaint", host_window_request_paint);
 	put("hostWindowSize", host_window_size); put("hostWindowScale", host_window_scale); put("hostWindowIsActive", host_window_is_active);
 	put("hostWindowActivate", host_window_activate); put("hostWindowSetCursor", host_window_set_cursor); put("hostWindowSavePng", host_window_save_png);
 	put("hostWindowSetPosition", host_window_set_position); put("hostWindowPosition", host_window_position);

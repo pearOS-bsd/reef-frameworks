@@ -10,7 +10,7 @@ library of ours in `/usr/lib/reef-host`: `reef_host_symbol("@root/host/libreef-a
 | group | entries | how |
 |---|---|---|
 | start, loop, screen | `hostInitialize`, `hostLoopDescriptor`, `hostLoopDispatch`, `hostIsHeadless`, `hostMainScreenSize`, `hostMainScale`, `systemFontFamily`, `hostIsDark`, colours, `hostScreenCount`, `hostScreenGeometry` | a connection to our WindowServer through `libwsclient`; the loop descriptor is a kqueue that holds the window server's event channel and a wake-up pipe, so the run loop of CoreFoundation (epoll over kqueue) wakes for both |
-| windows | create, destroy, title, show, hide, size, scale, position, activate, paint requests, opacity, cursor | `ws_win_create` (the window server's shared memory backing store), `ws_win_order`, `ws_win_flush`; a window keeps the size of its creation (resizing needs a new window: not done) |
+| windows | create, destroy, title, show, hide, size, scale, position, activate, paint requests, opacity, cursor | `ws_win_create` (the window server's shared memory backing store), `ws_win_order`, `ws_win_flush`; a resize makes a new shared buffer (`ws_cbuf_create`), binds it to the window surface and changes the frame |
 | input | pointer (move, press, release, enter, leave, clicks, buttons), scroll, keys | window server events; the Mac's virtual key codes become xkb keysyms, evdev codes and UTF-8 text, the CGEventFlags become the toolkit's modifier bits; a key with text is also given to the `text` callback (Reef's AppKit inserts text from there) |
 | 2D context (`gc*`) | save, restore, transforms, rectangle clips (path clips use the bounds), colours, alpha, fills, strokes (butt, round and square caps, round joins), rectangles, linear and radial gradients, pixels, images | a software rasteriser on premultiplied BGRA: 5 sub-scanlines per row with exact horizontal coverage |
 | text | `textCreate`, `textMetrics`, `textOffsetToX`, `textXToOffset`, `textFontMetrics`, `gcDrawText` | `stb_truetype` (public domain, `upstream/stb`) on font files of the system under `/usr/share/fonts/reef` (Inter and DejaVu Sans Mono, both free licences; no Apple font) |
@@ -21,7 +21,7 @@ NSWindow with an NSTextField asks for beyond the list above: `hostInstanceSetSho
 `hostWindowFrameStatistics`, `hostFrameClockCreate`.  The next entries are chosen by what real programs log.
 
 ## Not done yet
-Window resizing, path clips (rounded clips), dashes, shadows, blend modes other than source-over, groups and masks, paragraphs and
+Path clips (rounded clips), dashes, shadows, blend modes other than source-over, groups and masks, paragraphs and
 the fonts of `CoreText` (`face*`), PDF, drag and drop, the clipboard, menus (the menu bar and `NSStatusItem` must use our real Mac protocols, not D-Bus),
 sound, video, OpenGL, planes and glass (to be done on `QuartzCore` and `Solarium`), more than one screen, scale factors above 1.
 

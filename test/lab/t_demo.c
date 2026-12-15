@@ -59,6 +59,12 @@ int main(int argc, char **argv)
 	send(cv, S("addSubview:"), check);
 	send(w, S("makeKeyAndOrderFront:"), 0);
 	send(w, S("displayIfNeeded"));
+	if (argc > 3 && argv[3][0] == 'z') {		/* resize the window: a bigger content area */
+		typedef struct { double w, h; } SZ; void (*setsz)(id, void *, SZ) = dlsym(oc, "objc_msgSend");
+		setsz(w, S("setContentSize:"), (SZ){ 560, 340 });
+		dprintf(2, "resized to 560x340\n");
+		send(w, S("displayIfNeeded"));
+	}
 	if (argc > 2 && argv[2][0] == 'r') {		/* [NSApp run]: the application's own event loop (the program is stopped from outside) */
 		dprintf(2, "[NSApp run]\n");
 		send(app, S("run"));
