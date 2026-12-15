@@ -11,7 +11,7 @@ $CC --target=x86_64-apple-macosx14.0 -O2 -nostdinc -isystem $RES -isystem $W/lib
 	-c $R/host/reef_host.c -o /tmp/reef_host.o || exit 1
 $LD -arch x86_64 -platform_version macos 14.0 14.0 -syslibroot $ROOT -dylib -install_name /usr/lib/reef-host/libreef-appkit-host.so.dylib -o $ROOT/usr/lib/reef-host/libreef-appkit-host.so.dylib \
 	/tmp/reef_host.o $ROOT/usr/local/lib/libwsclient.dylib -lSystem $ROOT/usr/lib/libSystem.R.dylib || exit 1
-for f in Inter-Regular.ttf Inter-Bold.ttf DejaVuSansMono.ttf DejaVuSansMono-Bold.ttf; do
+for f in Inter-Regular.ttf Inter-Bold.ttf DejaVuSans.ttf DejaVuSans-Bold.ttf DejaVuSansMono.ttf DejaVuSansMono-Bold.ttf; do
 	p=$(find /usr/local/share/fonts /usr/share/fonts -name $f 2>/dev/null | head -1)
 	[ -n "$p" ] && cp "$p" $ROOT/usr/share/fonts/reef/ || echo "no font $f on this machine (text will not be drawn in that face)"
 done

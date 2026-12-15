@@ -795,22 +795,25 @@ typedef struct { stbtt_fontinfo info; uint8_t *data; int ok; } font_t;
 static font_t fonts[4];		/* 0 regular, 1 bold, 2 mono, 3 mono bold */
 static font_t *font_for(const char *family, int bold)
 {
-	static const char *const files[4] = { "Inter-Regular.ttf", "Inter-Bold.ttf", "DejaVuSansMono.ttf", "DejaVuSansMono-Bold.ttf" };
+	static const char *const files[4][2] = { { "Inter-Regular.ttf", "DejaVuSans.ttf" }, { "Inter-Bold.ttf", "DejaVuSans-Bold.ttf" }, { "DejaVuSansMono.ttf", "DejaVuSans.ttf" }, { "DejaVuSansMono-Bold.ttf", "DejaVuSans-Bold.ttf" } };
 	int mono = family && (strstr(family, "Mono") || strstr(family, "Menlo") || strstr(family, "Courier") || strstr(family, "Monaco") || strstr(family, "mono"));
 	int i = (mono ? 2 : 0) + (bold ? 1 : 0);
 	font_t *f = &fonts[i];
 	if (!f->data && !f->ok) {
-		char path[256]; FILE *fp;
+		char path[256]; FILE *fp = 0; int k;
 		const char *dir = getenv("REEF_FONT_DIR");
-		snprintf(path, sizeof path, "%s/%s", dir ? dir : "/usr/share/fonts/reef", files[i]);
-		fp = fopen(path, "rb");
+		path[0] = 0;
+		for (k = 0; k < 2 && !fp; k++) {
+			snprintf(path, sizeof path, "%s/%s", dir ? dir : "/usr/share/fonts/reef", files[i][k]);
+			fp = fopen(path, "rb");
+		}
 		if (fp) {
 			long n; fseek(fp, 0, SEEK_END); n = ftell(fp); fseek(fp, 0, SEEK_SET);
 			f->data = malloc((size_t)n);
 			if (fread(f->data, 1, (size_t)n, fp) == (size_t)n && stbtt_InitFont(&f->info, f->data, stbtt_GetFontOffsetForIndex(f->data, 0))) f->ok = 1;
 			fclose(fp);
 		}
-		if (!f->ok) say("reef host: no font %s\n", path);
+		if (!f->ok) say("reef host: no font file for %s (REEF_FONT_DIR, default /usr/share/fonts/reef)\n", files[i][0]);
 		f->ok |= 2;
 	}
 	return (f->ok & 1) ? f : 0;

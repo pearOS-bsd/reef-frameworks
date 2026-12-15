@@ -18,6 +18,7 @@ app=$!
 sleep $WAIT
 export WS_SOCKET=$R/tmp/rfw.sock
 PATH=$TD:$PATH
+n=0; until $TD/wswins 2>/dev/null | grep -q bounds; do n=$((n+1)); [ $n -gt 40 ] && break; sleep 1; done; sleep 1
 [ -z "$AFTER" ] || { sysctl kern.darwinator.dyld=1 kern.darwinator.use_cache=0 >/dev/null; eval "$AFTER"; sleep 2; }
 $TD/wswins > $O/windows.txt 2>&1
 $TD/wsshot $O/shot.ppm
