@@ -26,6 +26,8 @@ jobs:
       - uses: actions/checkout@v4
         with: { repository: pearOS-bsd/SkyLight, path: src/SkyLight }
       - uses: actions/checkout@v4
+        with: { repository: pearOS-bsd/Metal, path: src/Metal }
+      - uses: actions/checkout@v4
         with: { repository: pearOS-bsd/darwinator, path: darwinator }
       - name: The ICU of thirdparty (built on a Mac runner by that repository's CI)
         env: { GH_TOKEN: '${{ github.token }}' }
