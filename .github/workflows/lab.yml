@@ -1,0 +1,56 @@
+name: Reef frameworks on our own libSystem
+# The whole lab root built from sources on FreeBSD (our libSystem, dyld, libobjc, libdispatch; Reef's frameworks patched; the shims; the AppKit host),
+# then run under darwinator with the dyld cache refused: Foundation (15 cases), the run loop, epoll, and one NSWindow with an NSTextField on a private
+# WindowServer, screenshot as an artifact.  Manual and on changes of the host, the shims and the lab scripts.
+on:
+  workflow_dispatch:
+  push:
+    paths: ['host/**', 'shim/**', 'tools/**', 'test/lab/**', '.github/workflows/lab.yml']
+jobs:
+  freebsd:
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v4
+        with: { path: reef-frameworks }
+      - uses: actions/checkout@v4
+        with: { repository: pearOS-bsd/dyld, path: src/dyld }
+      - uses: actions/checkout@v4
+        with: { repository: pearOS-bsd/libsystem, ref: feat/no-mac-m1, path: src/libsystem }
+      - uses: actions/checkout@v4
+        with: { repository: pearOS-bsd/libobjc, ref: feat/objc4, path: src/libobjc }
+      - uses: actions/checkout@v4
+        with: { repository: pearOS-bsd/libdispatch, ref: feat/macho-dylib, path: src/libdispatch }
+      - uses: actions/checkout@v4
+        with: { repository: pearOS-bsd/WindowServer, ref: feat/no-mac-m1, path: src/WindowServer }
+      - uses: actions/checkout@v4
+        with: { repository: pearOS-bsd/SkyLight, path: src/SkyLight }
+      - uses: actions/checkout@v4
+        with: { repository: pearOS-bsd/darwinator, path: darwinator }
+      - name: The ICU of thirdparty (built on a Mac runner by that repository's CI)
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          id=$(gh run list -R pearOS-bsd/thirdparty --branch icu --workflow icu --status success --limit 1 --json databaseId --jq '.[0].databaseId')
+          gh run download "$id" -R pearOS-bsd/thirdparty -n libicucore -D icu
+          ls -la icu
+      - name: Build the root and run the tests on FreeBSD
+        uses: cross-platform-actions/action@v1.7.0
+        with:
+          operating_system: freebsd
+          version: '14.5'
+          memory: 6G
+          shell: sh
+          run: |
+            set -e
+            sudo pkg install -y git python3 perl5 llvm21 gmake >/dev/null
+            REL="$(freebsd-version -u | sed 's/-p[0-9]*$//')"
+            fetch -q -o /tmp/src.txz "https://download.freebsd.org/releases/amd64/$REL/src.txz"
+            sudo tar -xf /tmp/src.txz -C / usr/src/sys
+            (cd darwinator && make SYSDIR=/usr/src/sys)
+            sudo kldload "$PWD/darwinator/darwinator.ko"
+            mkdir -p /tmp/lab; mv src /tmp/lab/src
+            ICU_TGZ=$PWD/icu/libicucore-pearos-x86_64.tar.gz sh reef-frameworks/test/lab/build-root.sh /tmp/lab > /tmp/lab/build.log 2>&1 || { tail -80 /tmp/lab/build.log; exit 1; }
+            sudo sh reef-frameworks/test/lab/check-root.sh /tmp/lab/root /tmp/lab/out reef-frameworks
+      - name: Results
+        if: always()
+        run: echo "results are in the artifact"

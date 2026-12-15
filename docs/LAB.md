@@ -1,0 +1,40 @@
+# The lab root and its tests
+
+`test/lab/build-root.sh DIR` builds, on a FreeBSD VM and from sources, a root directory that holds no Apple file:
+
+| piece | from |
+|---|---|
+| dyld, libSystem (split layout), libdyld | `pearOS-bsd/libsystem` branch `feat/no-mac-m1`, `pearOS-bsd/dyld` |
+| libobjc | `pearOS-bsd/libobjc` branch `feat/objc4` (Apple's objc4) |
+| libdispatch | `pearOS-bsd/libdispatch` branch `feat/macho-dylib` |
+| libunwind (LLVM), libm (openlibm), zlib | `test/lab/build-unwind.sh`, `build-libm.sh`, `build-zlib.sh`: stopgaps for what our libSystem does not have yet |
+| libicucore and its data | the artifact of the CI of `pearOS-bsd/thirdparty` (branch `icu`; the only piece that needs a Mac to build) |
+| Reef's frameworks, Swift libraries, libc++ | `upstream/reef` unpacked and patched by `tools/reef_patch.py` |
+| `libSystem.R`, `libobjc.R` | `shim/` (gap fillers, the host table, the Linux names of the run loop over kqueue, the block classes) |
+| `libwsclient.dylib` | `pearOS-bsd/WindowServer` branch `feat/no-mac-m1` (`demo/build-macho.sh`) |
+| the AppKit host | `host/` |
+
+Run a program in it: `sh test/lab/run.sh ROOT 30 /usr/local/bin/t_foundation 3` (a chroot with `kern.darwinator.use_cache=0` for the length of the run;
+the sysctl is restored after, a lock keeps two runs apart).  A window: `sh test/lab/ws-run.sh ROOT OUT 4 WSBIN TOOLDIR /usr/local/bin/t_appkit 4 9`
+starts a private headless window server inside the root, runs the program, lists the windows and takes a screenshot.  `AFTER="wsclick 220 487; wskey 4 34"`
+sends input before the screenshot.  `check-root.sh` is what CI runs.
+
+## Results (2026-12-15, lab VM, use_cache=0)
+* Foundation of Reef on our libraries: 15 of 15 small cases (`t_foundation 1..15`: NSArray, NSNumber, NSDictionary, NSMutableDictionary, NSJSONSerialization,
+  NSFileManager, NSDate, base64, NSRunLoop, NSURL, NSPredicate, NSNumberFormatter, NSLocale, NSRegularExpression, NSTimeZone).
+* CoreFoundation run loop: one-shot and repeating timers, `CFRunLoopStop`, a run with nothing to do (`t_runloop`); epoll, eventfd, timerfd on kqueue (`t_epoll`).
+* `[NSApplication sharedApplication]`, an `NSWindow` and an `NSTextField` on a private WindowServer: `docs/img/nswindow-nstextfield.png`; a click and five key presses
+  typed into the field: `docs/img/nstextfield-typed.png`.
+
+## What was wrong, and what fixed it
+* The `SIGBUS` of `+[NSApplication sharedApplication]`: the experiment's stub for the libSystem name `reef_host` was a function; AppKit reads `reef_host` as a pointer to the
+  host table and loaded instruction bytes from it.  `libSystem.R` defines it as a pointer to a table.
+* The two dictionary cases (`-[__NSStackBlock__ copyWithZone:]`): Foundation sends messages to blocks; on the Mac the classes of blocks (`NSBlock`, `__NSStackBlock__`,
+  `__NSMallocBlock__`, `__NSGlobalBlock__`) live on the arrays `_NSConcreteStackBlock` ... of libsystem_blocks (in the dyld cache, which objc treats as known).
+  Without the cache the arrays were empty memory.  `libobjc.R` initialises the classes in place with `objc_initializeClassPair`.
+* The run loop: Reef's CoreFoundation is swift-corelibs built with `-D__linux__` and calls `epoll_*`, `eventfd`, `timerfd_*`, `ppoll` with Linux's numbers and packed
+  `epoll_event`.  `shim/linux_io.c` implements them over kqueue (a timerfd is a kqueue with one timer; kqueues nest).  Rebuilding CoreFoundation with Mach ports
+  (the `CoreFoundation` repository) stays the goal; this keeps Reef's own binary working meanwhile.
+* The libSystem gaps (compiler-rt 128 bit division, os_log, getsectiondata, memset_pattern16, select, DNSService*, CommonCrypto, libunwind, libm ...) are in `shim/gap.c` and the
+  three `test/lab/build-*.sh` and must move to the libraries that own them.
+* `libdispatch_init()` is not called by our libSystem's initializer yet (it is by Apple's: it starts libobjc through `_os_object_init`); `libSystem.R` calls it.
