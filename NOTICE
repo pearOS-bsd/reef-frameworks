@@ -1,0 +1,25 @@
+pearOS-bsd reef-frameworks
+
+Our code in this repository (shim/, tools/, test/, docs/) is licensed under the BSD 2-Clause License (see LICENSE).
+
+upstream/reef/ holds the unchanged binary package "cutefish-reef" (release original-f3c1807 of pearOS-bsd/reef-src):
+
+  Copyright 2026 Reion Wong <reionwong@gmail.com>
+  Reef's own files (AppKit, Foundation, CoreGraphics, CoreText, SwiftUI, Security, QuartzCore, the host ...) are
+  BSD-3-Clause.  The author of the frameworks is Reion Wong.  His name is not used to endorse or promote pearOS.
+
+The package also contains, each with its own licence and notice (full texts in upstream/reef/doc/licenses/):
+  - appkit/AKScrollAcceleration.m: Apple Public Source License 2.0, Copyright 1999-2009 Apple Inc.  Its source is in
+    upstream/reef/doc/apsl-source/AKScrollAcceleration.m, as the licence requires.
+  - CoreFoundation, libdispatch, the Swift standard library and overlays, swift-foundation, string-processing:
+    Apache-2.0 (with the Runtime Library Exception for Swift and CoreFoundation), Copyright Apple Inc. and the Swift project authors.
+  - libc++, libc++abi, libunwind: Apache-2.0 with LLVM exceptions.  lzfse: BSD-3-Clause (Apple).  ICU data: Unicode-3.0.
+  - libvpx tables: BSD-3-Clause.  Tcl: Tcl licence.  Lucide icons: ISC and MIT.  curl and sqlite headers: curl licence, public domain.
+
+The package's own copyright file is upstream/reef/doc/copyright.  The package contains no software made by Apple other than the
+open-source components named above.  How the behaviour of the frameworks was learned is not shown by the files; the owner of
+pearOS accepted this on 2026-12-15 (docs/development/REEF-FRAMEWORKS.md of pearOS-bsd/docs, section 7).
+
+Not examined, not shipped here: cutefish-webkit and libreef-webkit-host.so (WebKit is LGPL-2 / BSD mixed).
+The ELF host libraries inside the package (libreef-*.so) are Linux files; they are not used on pearOS.
+The rules for the whole project: https://github.com/pearOS-bsd/docs/blob/main/development/LICENSES.md

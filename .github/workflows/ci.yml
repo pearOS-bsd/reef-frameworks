@@ -1,0 +1,13 @@
+name: build and test
+on: [push, pull_request, workflow_dispatch]
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Tools
+        run: sudo apt-get update && sudo apt-get install -y clang lld llvm xz-utils binutils
+      - name: Build the shims, unpack and patch the Reef tree, check every Mach-O file
+        run: |
+          export PATH=$PATH:$(ls -d /usr/lib/llvm-*/bin | tail -1)
+          sh test/check.sh
