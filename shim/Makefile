@@ -26,7 +26,7 @@ $(OUT)/usr/lib/libobjc.R.dylib: libobjc.R.c
 	mkdir -p $(OUT)/usr/lib $(OUT)/obj
 	$(CC) $(CFLAGS) -c libobjc.R.c -o $(OUT)/obj/libobjc.R.o
 	$(LD64) $(LDFLAGS) -install_name /usr/lib/libobjc.R.dylib -compatibility_version 1.0.0 -current_version 1.0.0 \
-	  -reexport_library $(OBJCLIB) $(OUT)/obj/libobjc.R.o -o $@
+	  -reexport_library $(OBJCLIB) $(OUT)/obj/libobjc.R.o $(SYSLIB) -o $@
 
 clean:
 	rm -rf $(OUT)

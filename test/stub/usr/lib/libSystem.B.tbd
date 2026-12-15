@@ -6,5 +6,5 @@ current-version: 1311
 exports:
   - targets:         [ x86_64-macos ]
     symbols:         [ ___error, _abort, _dlopen, _dlsym, _getenv, _memcpy, _memset, _mmap,
-                       _strchr, _libdispatch_init, _realpath, '_select$DARWIN_EXTSN', _rintl, _strlen, _strncmp, _strrchr, _write, dyld_stub_binder ]
+                       _strchr, __Block_copy, __Block_release, __NSConcreteStackBlock, __NSConcreteMallocBlock, __NSConcreteGlobalBlock, _libdispatch_init, _realpath, '_select$DARWIN_EXTSN', _rintl, _strlen, _strncmp, _strrchr, _write, dyld_stub_binder ]
 ...

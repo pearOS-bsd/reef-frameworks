@@ -5,5 +5,5 @@ install-name:    '/usr/lib/libobjc.A.dylib'
 current-version: 228
 exports:
   - targets:         [ x86_64-macos ]
-    symbols:         [ _objc_msgSend ]
+    symbols:         [ _objc_msgSend, _objc_getClass, _objc_initializeClassPair, _objc_registerClassPair, _class_addMethod, _sel_registerName, __objc_rootAutorelease ]
 ...
