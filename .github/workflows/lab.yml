@@ -1,5 +1,5 @@
 name: Reef frameworks on our own libSystem
-# The whole lab root built from sources on FreeBSD (our libSystem, dyld, libobjc, libdispatch; Reef's frameworks patched; the shims; the AppKit host),
+# The whole lab root built from sources on FreeBSD (the main branches of our dyld, libSystem, libobjc, libdispatch, libxpc, libc++; Reef's frameworks patched; the shims; the AppKit host),
 # then run under darwinator with the dyld cache refused: Foundation (15 cases), the run loop, epoll, and one NSWindow with an NSTextField on a private
 # WindowServer, screenshot as an artifact.  Manual and on changes of the host, the shims and the lab scripts.
 on:
@@ -17,25 +17,25 @@ jobs:
       - uses: actions/checkout@v4
         with: { repository: pearOS-bsd/dyld, path: src/dyld }
       - uses: actions/checkout@v4
-        with: { repository: pearOS-bsd/libsystem, ref: feat/no-mac-m1, path: src/libsystem }
+        with: { repository: pearOS-bsd/libsystem, path: src/libsystem }
       - uses: actions/checkout@v4
-        with: { repository: pearOS-bsd/libobjc, ref: feat/objc4, path: src/libobjc }
+        with: { repository: pearOS-bsd/libobjc, path: src/libobjc }
       - uses: actions/checkout@v4
-        with: { repository: pearOS-bsd/libdispatch, ref: feat/macho-dylib, path: src/libdispatch }
+        with: { repository: pearOS-bsd/libdispatch, path: src/libdispatch }
       - uses: actions/checkout@v4
-        with: { repository: pearOS-bsd/WindowServer, ref: feat/no-mac-m1, path: src/WindowServer }
+        with: { repository: pearOS-bsd/libxpc, path: src/libxpc }
+      - uses: actions/checkout@v4
+        with: { repository: pearOS-bsd/libcxx, path: src/libcxx }
+      - uses: actions/checkout@v4
+        with: { repository: pearOS-bsd/WindowServer, path: src/WindowServer }
       - uses: actions/checkout@v4
         with: { repository: pearOS-bsd/SkyLight, path: src/SkyLight }
       - uses: actions/checkout@v4
         with: { repository: pearOS-bsd/Metal, path: src/Metal }
       - uses: actions/checkout@v4
+        with: { repository: pearOS-bsd/CoreFoundation, path: src/CoreFoundation }
+      - uses: actions/checkout@v4
         with: { repository: pearOS-bsd/darwinator, path: darwinator }
-      - name: The ICU of thirdparty (built on a Mac runner by that repository's CI)
-        env: { GH_TOKEN: '${{ github.token }}' }
-        run: |
-          id=$(gh run list -R pearOS-bsd/thirdparty --branch icu --workflow icu --status success --limit 1 --json databaseId --jq '.[0].databaseId')
-          gh run download "$id" -R pearOS-bsd/thirdparty -n libicucore -D icu
-          ls -la icu
       - name: Build the root and run the tests on FreeBSD
         uses: cross-platform-actions/action@v1.7.0
         with:
@@ -53,7 +53,7 @@ jobs:
             (cd darwinator && make SYSDIR=/usr/src/sys)
             sudo kldload "$PWD/darwinator/darwinator.ko"
             mkdir -p /tmp/lab; mv src /tmp/lab/src
-            ICU_TGZ=$PWD/icu/libicucore-pearos-x86_64.tar.gz sh reef-frameworks/test/lab/build-root.sh /tmp/lab > /tmp/lab/build.log 2>&1 || { tail -80 /tmp/lab/build.log; exit 1; }
+            sh reef-frameworks/test/lab/build-root.sh /tmp/lab > /tmp/lab/build.log 2>&1 || { tail -80 /tmp/lab/build.log; exit 1; }
             st=0
             sudo sh reef-frameworks/test/lab/check-root.sh /tmp/lab/root /tmp/lab/out reef-frameworks || st=$?
             mkdir -p "$PWD/results" && sudo cp -R /tmp/lab/out/ui /tmp/lab/out/demo /tmp/lab/out/*.log "$PWD/results/" && sudo chmod -R a+rX "$PWD/results" || true

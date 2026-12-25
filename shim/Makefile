@@ -5,8 +5,6 @@ CC = clang
 LD64 ?= ld64.lld
 SYSROOT ?= ../test/stub
 OUT ?= ../build
-# more libraries libSystem.R re-exports (Apple's libSystem.B re-exports libdispatch, libunwind ...; ours does not yet): paths under SYSROOT
-EXTRA ?=
 SYSLIB = $(firstword $(wildcard $(SYSROOT)/usr/lib/libSystem.B.dylib $(SYSROOT)/usr/lib/libSystem.B.tbd))
 OBJCLIB = $(firstword $(wildcard $(SYSROOT)/usr/lib/libobjc.A.dylib $(SYSROOT)/usr/lib/libobjc.A.tbd))
 TARGET = x86_64-apple-macosx14.0
@@ -21,7 +19,7 @@ $(OUT)/usr/lib/libSystem.R.dylib: libSystem.R.c gap.c linux_io.c
 	$(CC) $(CFLAGS) -c gap.c -o $(OUT)/obj/gap.o
 	$(CC) $(CFLAGS) -c linux_io.c -o $(OUT)/obj/linux_io.o
 	$(LD64) $(LDFLAGS) -install_name /usr/lib/libSystem.R.dylib -compatibility_version 1.0.0 -current_version 1.0.0 \
-	  -reexport_library $(SYSLIB) $(foreach f,$(EXTRA),-reexport_library $(SYSROOT)/$(f)) $(OUT)/obj/libSystem.R.o $(OUT)/obj/gap.o $(OUT)/obj/linux_io.o -o $@
+	  -reexport_library $(SYSLIB) $(OUT)/obj/libSystem.R.o $(OUT)/obj/gap.o $(OUT)/obj/linux_io.o -o $@
 
 $(OUT)/usr/lib/libobjc.R.dylib: libobjc.R.c
 	mkdir -p $(OUT)/usr/lib $(OUT)/obj

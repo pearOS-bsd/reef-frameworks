@@ -4,14 +4,11 @@
 
 | piece | from |
 |---|---|
-| dyld, libSystem (split layout), libdyld | `pearOS-bsd/libsystem` branch `feat/no-mac-m1`, `pearOS-bsd/dyld` |
-| libobjc | `pearOS-bsd/libobjc` branch `feat/objc4` (Apple's objc4) |
-| libdispatch | `pearOS-bsd/libdispatch` branch `feat/macho-dylib` |
-| libunwind (LLVM), libm (openlibm), zlib | `test/lab/build-unwind.sh`, `build-libm.sh`, `build-zlib.sh`: stopgaps for what our libSystem does not have yet |
-| libicucore and its data | the artifact of the CI of `pearOS-bsd/thirdparty` (branch `icu`; the only piece that needs a Mac to build) |
-| Reef's frameworks, Swift libraries, libc++ | `upstream/reef` unpacked and patched by `tools/reef_patch.py` |
-| `libSystem.R`, `libobjc.R` | `shim/` (gap fillers, the host table, the Linux names of the run loop over kqueue, the block classes) |
-| `libwsclient.dylib` | `pearOS-bsd/WindowServer` branch `feat/no-mac-m1` (`demo/build-macho.sh`) |
+| dyld and the whole `/usr/lib` (libSystem and everything it re-exports, libobjc, libc++) | `libsystem/tools/full.sh` with the main branches of dyld, libdispatch, libxpc, libcxx, libobjc |
+| libicucore and its data; libz, libbz2, liblzma, libxml2, libsqlite3, libiconv | release tarballs of `pearOS-bsd/thirdparty` (`icu-78.1`, `cache-libs`) |
+| Reef's frameworks and Swift libraries | `upstream/reef` unpacked and patched by `tools/reef_patch.py`; `CF=own` builds `pearOS-bsd/CoreFoundation` in place of Reef's |
+| `libSystem.R`, `libobjc.R` | `shim/` (the host table, the Linux names of the run loop over kqueue, inotify, the block classes) |
+| `libwsclient.dylib` | `pearOS-bsd/WindowServer` (`demo/build-macho.sh`) |
 | the AppKit host | `host/` |
 
 Run a program in it: `sh test/lab/run.sh ROOT 30 /usr/local/bin/t_foundation 3` (a chroot with `kern.darwinator.use_cache=0` for the length of the run;
@@ -22,6 +19,11 @@ sends input before the screenshot.  `check-root.sh` is what CI runs.
 ## CI
 `.github/workflows/lab.yml` builds the whole root from sources on a GitHub FreeBSD 14.5 VM (darwinator.ko built there, about 10 minutes), runs `check-root.sh` (Foundation 14 cases, run loop, epoll, an NSWindow on a private window server, the demo with three button clicks)
 and uploads screenshots and logs as the artifact `lab-results`.  Green: run 49540501222 (2026-12-15).  `hygiene` and `build and test` (shim, patch tool, unpack and check of every Mach-O file) run on every push.
+
+## Re-check on 2026-12-25 (main branches, private VM)
+The recipe of 2026-12-15 did not run on today's libraries: every program died with `SIGILL`, because `libSystem.R` called `libdispatch_init()` a second time (our libSystem's
+initializer does it now).  The stubs of `shim/gap.c` (CommonCrypto, DNSService, user database, resolver, os_log, copyfile ...) hid the real functions from Reef's frameworks;
+all but inotify are removed, as are the stopgap builds of zlib, libunwind and libm.  After that: Foundation 14 of 14, epoll, run loop, the NSWindow and the demo pass.
 
 ## Results (2026-12-15, lab VM, use_cache=0)
 * Foundation of Reef on our libraries: 15 of 15 small cases (`t_foundation 1..15`: NSArray, NSNumber, NSDictionary, NSMutableDictionary, NSJSONSerialization,
