@@ -8,6 +8,7 @@
  *    that memory must hold the class.  Reef's libobjc does it in `_setUpBlockClasses`.  Without it Foundation sends a message to a block
  *    (`[dictionary keyEnumerator]` is made of one) and objc_msgSend dies on the empty cache of the array.  Here: make real classes with the
  *    runtime SPI objc_initializeClassPair on the memory of the arrays themselves, then objc_registerClassPair.
+ *    A CoreFoundation that defines NSBlock itself gets the three subclasses only (making NSBlock again answers nil).
  * The library re-exports /usr/lib/libobjc.A.dylib. */
 typedef unsigned long size_t;
 typedef struct objc_class *Class;
@@ -50,15 +51,16 @@ __attribute__((constructor)) static void set_up_block_classes(void)
 {
 	static void *block_array[32] __attribute__((aligned(64)));
 	Class nsobject = objc_getClass("NSObject"), block, stack, malloc_, global;
-	if (!nsobject) return;
-	block = make(nsobject, "NSBlock", block_array, metas[0]);
+	if (!nsobject || objc_getClass("__NSStackBlock__")) return;
+	Class theirs = objc_getClass("NSBlock");
+	block = theirs ? theirs : make(nsobject, "NSBlock", block_array, metas[0]);
 	add(block, "copy", blk_copy, "@@:");
 	add(block, "copyWithZone:", blk_copy, "@@:^{_NSZone=}");
 	add(block, "retain", blk_self, "@@:");
 	add(block, "release", blk_nothing, "v@:");
 	add(block, "autorelease", blk_self, "@@:");
 	add(block, "retainCount", blk_one, "Q@:");
-	objc_registerClassPair(block);
+	if (!theirs) objc_registerClassPair(block);
 	stack = make(block, "__NSStackBlock__", _NSConcreteStackBlock, metas[1]);
 	global = make(block, "__NSGlobalBlock__", _NSConcreteGlobalBlock, metas[2]);
 	malloc_ = make(block, "__NSMallocBlock__", _NSConcreteMallocBlock, metas[3]);
