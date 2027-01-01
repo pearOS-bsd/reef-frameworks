@@ -6,6 +6,8 @@
 #   sh test/lab/build-root.sh DIR
 #   needs in SRC (default DIR/src) checkouts of: dyld libsystem libobjc libdispatch libxpc libcxx WindowServer SkyLight; CoreFoundation for CF=own
 #   CF=reef (default) keeps Reef's CoreFoundation; CF=own puts pearOS-bsd/CoreFoundation in its place
+#   OWN=folder  pearOS' own builds put over Reef's: each OWN/X.framework takes the place of X.framework (SystemConfiguration with Network, Security,
+#   CFNetwork, IOKit, the Foundation that re-exports CFNetwork ...), and OWN/usr and OWN/System are copied over the root (Security's libs/build.sh)
 #   ICU_TGZ, CACHE_LIBS_TGZ: release tarballs of pearOS-bsd/thirdparty (downloaded when not set)
 #   llvm21 (pkg install llvm21), python3, git.  Results: DIR/root (chroot it, see run.sh and ws-run.sh)
 set -e
@@ -24,7 +26,7 @@ mkdir -p $ROOT
 ln -sf libSystem.B.dylib $ROOT/usr/lib/libSystem.dylib
 # only the leaf libraries of cache-libs (the others, libcups among them, need frameworks that this root does not have)
 mkdir -p $D/cache-libs; tar -C $D/cache-libs -xzf $CACHE_LIBS_TGZ
-for l in libz libbz2 liblzma libxml2 libsqlite3 libiconv libcharset; do cp -P $D/cache-libs/usr/lib/$l.* $ROOT/usr/lib/ 2>/dev/null || true; done
+for l in libz libbz2 liblzma libxml2 libsqlite3 libiconv libcharset libresolv; do cp -P $D/cache-libs/usr/lib/$l.* $ROOT/usr/lib/ 2>/dev/null || true; done
 tar -C $ROOT --no-same-owner -xzf $ICU_TGZ
 # Reef's frameworks: unpack, patch a copy, overlay.  What we build or ship ourselves stays: no file of usr/lib that the root already has is replaced
 sh $R/tools/extract.sh $D/reef > /dev/null
@@ -39,6 +41,16 @@ if [ "${CF:-reef}" = own ]; then
 		--syslibroot $ROOT --needed $ROOT/usr/lib/libSystem.B.dylib --needed $ROOT/usr/lib/libobjc.A.dylib --needed $ROOT/usr/lib/libicucore.A.dylib > $D/cf.log 2>&1 || { tail -20 $D/cf.log; exit 1; }
 	rm -rf $FW; mkdir -p $FW/Versions/A; cp $D/cf/CoreFoundation $FW/Versions/A/; ln -s A $FW/Versions/Current; ln -s Versions/Current/CoreFoundation $FW/CoreFoundation
 	if [ -d $D/cf/Resources ]; then cp -R $D/cf/Resources $FW/Versions/A/; ln -s Versions/Current/Resources $FW/Resources; fi
+fi
+if [ -n "$OWN" ]; then
+	old=$(mktemp -d "$D/replaced.XXXXXX")	# Reef's, kept aside
+	for f in "$OWN"/*.framework; do
+		[ -d "$f" ] || continue
+		t="$ROOT/System/Library/Frameworks/${f##*/}"
+		[ ! -e "$t" ] || mv "$t" "$old/"
+		cp -R "$f" "$t"
+	done
+	for d in usr System; do [ ! -d "$OWN/$d" ] || cp -R "$OWN/$d/" "$ROOT/$d/"; done
 fi
 # the shims against the root, then the root finished
 CC=$CLANG LD64=/usr/local/llvm21/bin/ld64.lld gmake -B -C $R/shim SYSROOT=$ROOT OUT=$D/shimout > $D/shim.log 2>&1 || { tail -20 $D/shim.log; exit 1; }
